@@ -3,19 +3,22 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <link rel="shortcut icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#000000">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="mobile-web-app-capable" content="yes">
 <title>Sistem RT 4/5</title>
 <style>
+:root{color-scheme:dark;background-color:#000}
 html,body{margin:0;height:100%;background:#000;overflow:hidden}
-iframe{border:0;width:100%;height:100%;display:block;background:#000}
+iframe{border:0;width:100%;height:100%;display:block;background:#000;color-scheme:dark}
 
-/* ===== LAYAR LOADING (menutupi layar putih saat aplikasi dimuat) ===== */
+/* ===== LAYAR LOADING ===== */
 #loader{
   position:fixed;inset:0;z-index:9000;background:#000;
   display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;
@@ -45,6 +48,31 @@ iframe{border:0;width:100%;height:100%;display:block;background:#000}
 .ld-titik span:nth-child(2){animation-delay:.15s;background:#ff7d75}
 .ld-titik span:nth-child(3){animation-delay:.3s;background:#5fa8ff}
 @keyframes lompat{0%,100%{transform:translateY(0);opacity:.4}50%{transform:translateY(-8px);opacity:1}}
+
+/* ===== KOTAK INPUT KUNCI ADMIN (hanya muncul sekali) ===== */
+#kunci{
+  position:fixed;inset:0;z-index:9500;background:#000;
+  display:none;align-items:center;justify-content:center;padding:20px;box-sizing:border-box;
+  font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#e8eaee;
+}
+#kunci.tampil{display:flex}
+.kc-box{
+  width:100%;max-width:340px;background:#14161a;border:1px solid rgba(255,255,255,.10);
+  border-radius:16px;padding:24px 20px;text-align:center;
+}
+.kc-box img{width:56px;height:56px;border-radius:12px;margin-bottom:10px}
+.kc-box h2{margin:0 0 4px;font-size:18px}
+.kc-box p{margin:0 0 16px;font-size:13px;color:#9aa0aa}
+.kc-box input{
+  width:100%;box-sizing:border-box;padding:12px 14px;border-radius:10px;
+  border:1px solid rgba(255,255,255,.18);background:#0b0c0e;color:#fff;font-size:15px;outline:none;
+}
+.kc-box input:focus{border-color:#ffb04f}
+.kc-box button{
+  width:100%;margin-top:12px;padding:12px;border:0;border-radius:10px;
+  background:#ffb04f;color:#1a1100;font-size:15px;font-weight:800;cursor:pointer;
+}
+#kcErr{min-height:18px;margin-top:8px;font-size:12px;color:#ff7d75}
 </style>
 </head>
 <body>
@@ -58,14 +86,36 @@ iframe{border:0;width:100%;height:100%;display:block;background:#000}
   <div class="ld-titik"><span></span><span></span><span></span></div>
 </div>
 
+<div id="kunci">
+  <div class="kc-box">
+    <img src="icons/icon-192.png" alt="">
+    <h2>Masuk Admin</h2>
+    <p>Masukkan kunci admin. Hanya diminta sekali di perangkat ini.</p>
+    <input id="kcInput" type="password" placeholder="Kunci admin" autocomplete="off">
+    <div id="kcErr"></div>
+    <button id="kcBtn" type="button">Masuk</button>
+  </div>
+</div>
+
 <iframe id="app" allow="autoplay; fullscreen"></iframe>
 
 <script>
 const BASE = 'https://script.google.com/macros/s/AKfycbwaiVAD6TzCjQARTn33Ov3Hpn9WZ3uTZ7sgMqR3s5PmhFKsqhytdF_pJ5H9_Y0rGg3k3A/exec';
-const EXEC = BASE + '?admin=rt4rw5_admin';
+const KEY_STORE = 'gone_ertene_admin_key';
 const SEEN_AFTER_MS = 12000;
 const DB_NAME = 'rt-badge', STORE = 'kv', KEY_SEEN = 'seen';
 let latestIds = [], timer = null;
+
+/* ---- PENYIMPANAN KUNCI ADMIN (di perangkat, bukan di repo) ---- */
+function getKey() { try { return localStorage.getItem(KEY_STORE) || ''; } catch (e) { return ''; } }
+function saveKey(k) { try { localStorage.setItem(KEY_STORE, k); } catch (e) {} }
+function clearKey() { try { localStorage.removeItem(KEY_STORE); } catch (e) {} }
+
+/* Untuk mengganti kunci: buka alamat aplikasi dengan tambahan #reset */
+if (location.hash === '#reset') {
+  clearKey();
+  history.replaceState(null, '', location.pathname + location.search);
+}
 
 /* ---- LAYAR LOADING ---- */
 const loader = document.getElementById('loader');
@@ -75,15 +125,40 @@ function siap() {
   sudahSiap = true;
   loader.classList.add('hilang');
 }
-/* sinyal tepat dari aplikasi Apps Script (Dashboard.html mengirim 'rt-siap' setelah halaman tergambar) */
 window.addEventListener('message', function (e) {
   if (e.data === 'rt-siap') siap();
 });
-/* cadangan: event load iframe baru terpicu setelah isi aplikasi selesai dimuat */
-document.getElementById('app').addEventListener('load', function () { siap(); });
-setTimeout(siap, 2000);   // layar loading tampil maksimal 2 detik (bisa lebih cepat bila aplikasi sudah siap)
+document.getElementById('app').addEventListener('load', function () { if (getKey()) siap(); });
 
-document.getElementById('app').src = EXEC;
+/* ---- MULAI APLIKASI SETELAH KUNCI ADA ---- */
+function mulaiAplikasi() {
+  const key = getKey();
+  document.getElementById('app').src = BASE + '?admin=' + encodeURIComponent(key);
+  setTimeout(siap, 2000);
+}
+
+/* ---- KOTAK INPUT KUNCI ---- */
+const kunciBox = document.getElementById('kunci');
+const kcInput = document.getElementById('kcInput');
+const kcErr = document.getElementById('kcErr');
+function submitKunci() {
+  const v = kcInput.value.trim();
+  if (!v) { kcErr.textContent = 'Kunci tidak boleh kosong.'; return; }
+  saveKey(v);
+  kunciBox.classList.remove('tampil');
+  sudahSiap = false;
+  loader.classList.remove('hilang');
+  mulaiAplikasi();
+}
+document.getElementById('kcBtn').addEventListener('click', submitKunci);
+kcInput.addEventListener('keydown', function (e) { if (e.key === 'Enter') submitKunci(); });
+
+if (getKey()) {
+  mulaiAplikasi();
+} else {
+  kunciBox.classList.add('tampil');
+  siap();                 // sembunyikan loader supaya kotak kunci terlihat
+}
 
 /* ---- penyimpanan "sudah dilihat" di IndexedDB (dipakai bersama sw.js) ---- */
 function openDb() {
